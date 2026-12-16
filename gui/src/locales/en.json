@@ -4191,5 +4191,17 @@
     "roshHashanah": "Shana Tova – happy Rosh Hashanah!",
     "diwali": "Happy Diwali!",
     "christmas": "Merry Christmas!"
+  },
+  "occasionLinks": {
+    "newYear": "https://en.wikipedia.org/wiki/New_Year%27s_Day",
+    "lunarNewYear": "https://en.wikipedia.org/wiki/Chinese_New_Year",
+    "eidAlFitr": "https://en.wikipedia.org/wiki/Eid_al-Fitr",
+    "passover": "https://en.wikipedia.org/wiki/Passover",
+    "easter": "https://en.wikipedia.org/wiki/Easter",
+    "vesak": "https://en.wikipedia.org/wiki/Vesak",
+    "eidAlAdha": "https://en.wikipedia.org/wiki/Eid_al-Adha",
+    "roshHashanah": "https://en.wikipedia.org/wiki/Rosh_Hashanah",
+    "diwali": "https://en.wikipedia.org/wiki/Diwali",
+    "christmas": "https://en.wikipedia.org/wiki/Christmas"
   }
 }

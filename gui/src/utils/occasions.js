@@ -11,6 +11,8 @@
 // the greetings are returned as locale keys and translated at the call site.
 
 export const OBS_BIRTHDAY = { year: 2026, month: 3, day: 26 }
+// Where the birthday greeting links to; the same page in every language.
+export const OBS_BIRTHDAY_URL = 'https://www.open-bridge.io/birthday'
 
 // Dates no browser calendar can compute (lunisolar Hindu calendar), as
 // published for New Delhi by drikpanchang.com. Vesak is observed on different
@@ -111,18 +113,25 @@ export function obsAge(now = new Date()) {
   return isBirthday && now.getFullYear() > year ? now.getFullYear() - year : null
 }
 
-// The occasions to greet on the given day, each as { id, symbol, key, count? }.
+// The occasions to greet on the given day, each as { id, symbol, key, count? }
+// plus either href (a fixed link) or linkKey (the translation key of a link
+// that differs per language, such as a Wikipedia article).
 export function currentOccasions(now = new Date()) {
   const occasions = []
   const age = obsAge(now)
   if (age !== null) {
-    occasions.push({ id: 'birthday', symbol: '🎂', key: 'occasions.birthday', count: age })
+    occasions.push({ id: 'birthday', symbol: '🎂', key: 'occasions.birthday', count: age, href: OBS_BIRTHDAY_URL })
   }
   const today = localDayStamp(now)
   for (const holiday of HOLIDAYS) {
     const near = [today - DAY_MS, today, today + DAY_MS]
     if (near.some((stamp) => holiday.isMainDay(stamp))) {
-      occasions.push({ id: holiday.id, symbol: holiday.symbol, key: `occasions.${holiday.id}` })
+      occasions.push({
+        id: holiday.id,
+        symbol: holiday.symbol,
+        key: `occasions.${holiday.id}`,
+        linkKey: `occasionLinks.${holiday.id}`,
+      })
     }
   }
   return occasions

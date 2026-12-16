@@ -3,6 +3,7 @@ import {
   DIWALI_DATES,
   HOLIDAYS,
   OBS_BIRTHDAY,
+  OBS_BIRTHDAY_URL,
   VESAK_DATES,
   calendarDate,
   currentOccasions,
@@ -77,7 +78,7 @@ describe('holidays', () => {
 
   it('returns translation keys and symbols', () => {
     expect(currentOccasions(day('2026-12-25'))).toEqual([
-      { id: 'christmas', symbol: '🎄', key: 'occasions.christmas' },
+      { id: 'christmas', symbol: '🎄', key: 'occasions.christmas', linkKey: 'occasionLinks.christmas' },
     ])
   })
 
@@ -157,7 +158,7 @@ describe('obsAge', () => {
 
   it('puts the birthday first, with the age as count', () => {
     expect(currentOccasions(day('2027-03-26'))).toEqual([
-      { id: 'birthday', symbol: '🎂', key: 'occasions.birthday', count: 1 },
+      { id: 'birthday', symbol: '🎂', key: 'occasions.birthday', count: 1, href: OBS_BIRTHDAY_URL },
     ])
   })
 })
