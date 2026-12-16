@@ -118,3 +118,45 @@ describe('LoginView', () => {
     expect(pushMock).not.toHaveBeenCalled()
   })
 })
+
+describe('LoginView on the project birthday', () => {
+  let burst
+
+  beforeEach(() => {
+    burst = vi.fn()
+    vi.doMock('@/components/ui/LogoConfetti.vue', () => ({
+      default: { name: 'LogoConfetti', setup: (_, { expose }) => { expose({ burst }); return () => null } },
+    }))
+  })
+
+  afterEach(() => {
+    vi.doUnmock('@/components/ui/LogoConfetti.vue')
+    vi.useRealTimers()
+  })
+
+  function today(year, month, day) {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(year, month - 1, day, 12))
+  }
+
+  it('bursts confetti from the logo on load and on click', async () => {
+    today(2027, 3, 26)
+    const { wrapper } = await mountLogin()
+    const logo = wrapper.find('[data-testid="login-logo"]')
+    expect(burst).toHaveBeenCalledWith(logo.element)
+    expect(logo.classes()).toContain('cursor-pointer')
+    expect(wrapper.find('[data-occasion="birthday"]').exists()).toBe(true)
+
+    await logo.trigger('click')
+    expect(burst).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the logo still on other days', async () => {
+    today(2027, 3, 27)
+    const { wrapper } = await mountLogin()
+    const logo = wrapper.find('[data-testid="login-logo"]')
+    await logo.trigger('click')
+    expect(burst).not.toHaveBeenCalled()
+    expect(logo.classes()).not.toContain('cursor-pointer')
+  })
+})

@@ -4178,5 +4178,18 @@
     },
     "statusLoadError": "The update status could not be loaded.",
     "retry": "Try again"
+  },
+  "occasions": {
+    "birthday": "open bridge server turns {n} year old today! | open bridge server turns {n} years old today!",
+    "newYear": "Happy New Year!",
+    "lunarNewYear": "Happy Chinese New Year!",
+    "eidAlFitr": "Eid Mubarak – happy Eid al-Fitr!",
+    "passover": "Chag Pesach Sameach – happy Passover!",
+    "easter": "Happy Easter!",
+    "vesak": "Happy Vesak!",
+    "eidAlAdha": "Eid Mubarak – happy Eid al-Adha!",
+    "roshHashanah": "Shana Tova – happy Rosh Hashanah!",
+    "diwali": "Happy Diwali!",
+    "christmas": "Merry Christmas!"
   }
 }

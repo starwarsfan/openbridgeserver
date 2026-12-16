@@ -2,11 +2,15 @@
   <div class="w-full max-w-sm">
     <!-- Logo + heading -->
     <div class="text-center mb-8">
-      <img src="/obs_logo_light.svg" :alt="$t('login.logoAlt')"
-           class="mx-auto block dark:hidden rounded-lg" style="width:280px;height:auto" />
-      <img src="/obs_logo_dark.svg" :alt="$t('login.logoAlt')"
-           class="mx-auto hidden dark:block rounded-lg" style="width:280px;height:auto" />
+      <div ref="logoRef" :class="{ 'cursor-pointer': birthday }" data-testid="login-logo" @click="celebrate">
+        <img src="/obs_logo_light.svg" :alt="$t('login.logoAlt')"
+             class="mx-auto block dark:hidden rounded-lg" style="width:280px;height:auto" />
+        <img src="/obs_logo_dark.svg" :alt="$t('login.logoAlt')"
+             class="mx-auto hidden dark:block rounded-lg" style="width:280px;height:auto" />
+      </div>
+      <OccasionGreeting class="mt-4 text-sm text-slate-500 dark:text-slate-400" />
     </div>
+    <LogoConfetti v-if="birthday" ref="confettiRef" />
 
     <!-- Card -->
     <div class="card shadow-2xl">
@@ -40,12 +44,15 @@
 </template>
 
 <script setup>
-import { reactive } from 'vue'
+import { reactive, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { useWebSocketStore } from '@/stores/websocket'
 import Spinner from '@/components/ui/Spinner.vue'
+import LogoConfetti from '@/components/ui/LogoConfetti.vue'
+import OccasionGreeting from '@/components/ui/OccasionGreeting.vue'
+import { obsAge } from '@/utils/occasions'
 
 const appVersion = __APP_VERSION__
 
@@ -55,6 +62,17 @@ const ws     = useWebSocketStore()
 const router = useRouter()
 
 const form = reactive({ username: '', password: '' })
+
+// On the project's birthday the logo bursts into confetti, on load and on click.
+const birthday = obsAge() !== null
+const logoRef = ref(null)
+const confettiRef = ref(null)
+
+function celebrate() {
+  if (birthday) confettiRef.value?.burst(logoRef.value)
+}
+
+onMounted(celebrate)
 
 async function submit() {
   const ok = await auth.login(form.username, form.password)
