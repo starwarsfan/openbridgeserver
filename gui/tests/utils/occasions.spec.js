@@ -23,7 +23,8 @@ const shift = (iso, days) => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-// Main dates for 2026–2031, checked against published calendars.
+// Main dates for 2026–2031 (Diwali and Vesak: as far as their tables reach),
+// checked against published calendars.
 const MAIN_DATES = {
   newYear: ['2026-01-01', '2027-01-01', '2028-01-01', '2029-01-01', '2030-01-01', '2031-01-01'],
   lunarNewYear: ['2026-02-17', '2027-02-07', '2028-01-26', '2029-02-13', '2030-02-02', '2031-01-23'],

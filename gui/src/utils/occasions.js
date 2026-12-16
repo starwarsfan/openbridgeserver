@@ -17,10 +17,13 @@ export const OBS_BIRTHDAY_URL = 'https://www.open-bridge.io/birthday'
 // Dates no browser calendar can compute (lunisolar Hindu calendar), as
 // published for New Delhi by drikpanchang.com. Vesak is observed on different
 // days in different countries (in some years a month apart); this table follows
-// Buddha Purnima in India. Extend both tables before they run out: a unit test
-// fails one year ahead.
-export const DIWALI_DATES = ['2026-11-08', '2027-10-29', '2028-10-17', '2029-11-05', '2030-10-26', '2031-11-14']
-export const VESAK_DATES = ['2026-05-01', '2027-05-20', '2028-05-08', '2029-05-27', '2030-05-17', '2031-05-07']
+// Buddha Purnima in India. Vesak 2032, which drikpanchang.com does not list yet,
+// is the day on whose sunrise in New Delhi the Purnima tithi prevails (full moon
+// 25 May 2032, 08:07 IST), the rule its earlier dates follow. Past dates can be
+// dropped; extend both tables before they run out: a unit test fails one year
+// ahead.
+export const DIWALI_DATES = ['2027-10-29', '2028-10-17', '2029-11-05', '2030-10-26', '2031-11-14', '2032-11-02']
+export const VESAK_DATES = ['2027-05-20', '2028-05-08', '2029-05-27', '2030-05-17', '2031-05-07', '2032-05-25']
 
 const DAY_MS = 86_400_000
 
