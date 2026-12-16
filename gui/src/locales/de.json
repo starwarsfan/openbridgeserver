@@ -159,7 +159,8 @@
         "time": "Zeit",
         "radiation": "Strahlung",
         "other": "Sonstiges"
-      }
+      },
+      "mqttAliasReadTopic": "Der MQTT-Alias „{alias}“ ist das Topic „{topic}“, das eine MQTT-Verknüpfung des Datenpunkts „{datapoint}“ liest. OBS würde seine eigenen Werte zurücklesen. Bitte einen anderen Alias wählen."
     },
     "delete": {
       "confirm": "Objekt wirklich löschen?",
@@ -430,7 +431,8 @@
         "knxGroupAddressMissing": "Bitte eine Gruppenadresse angeben, zum Beispiel {example}.",
         "knxGroupAddressInvalid": "„{value}“ ist keine gültige {field}. So sieht eine Adresse in diesem Projekt aus: {example}",
         "knxFieldGroupAddress": "Gruppenadresse",
-        "knxFieldStateGroupAddress": "Rückmelde-Gruppenadresse"
+        "knxFieldStateGroupAddress": "Rückmelde-Gruppenadresse",
+        "mqttAliasReadTopic": "Das Topic „{topic}“ liest den MQTT-Alias „{alias}“ des Datenpunkts „{datapoint}“. OBS würde seine eigenen Werte zurücklesen. Bitte ein anderes Topic wählen oder den Alias entfernen."
       },
       "knxSection": "KNX-Verknüpfung",
       "dptLabel": "DPT *",
@@ -474,6 +476,15 @@
       "modbusHoldingRegister": "Holding Register",
       "modbusInputRegister": "Input Register",
       "modbusDiscreteInput": "Discrete Input",
+      "modbusTextGroup": "Text",
+      "modbusFormatString": "Text (ASCII)",
+      "modbusStringCountHint": "Anzahl Register des Textblocks, 1 bis {n}. Jedes Register enthält 2 Zeichen.",
+      "modbusStringHint": "Der Text wird in einer Anfrage ab der Startadresse gelesen. Er endet am ersten NUL-Byte; Leerzeichen bleiben erhalten. Zeichen außerhalb von druckbarem ASCII ergeben einen Lesefehler.",
+      "modbusStringByteOrderHint": "Big Endian: das höherwertige Byte eines Registers ist das erste Zeichen.",
+      "modbusStringAscending": "Aufsteigende Adressen",
+      "modbusStringDescending": "Absteigende Adressen",
+      "modbusStringWordOrderHint": "Reihenfolge, in der die Register zum Text zusammengesetzt werden.",
+      "modbusStringReadOnlyHint": "Textregister werden nur gelesen.",
       "bigEndian": "Big Endian",
       "littleEndian": "Little Endian",
       "samplePayloadLabel": "Sample Payload",

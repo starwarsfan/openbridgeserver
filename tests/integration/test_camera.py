@@ -13,7 +13,8 @@ Abgedeckt:
   8.  Auth via ?_token= Query-Param (statt Authorization-Header)
   9.  Basic-Auth-Credentials aus der gespeicherten Seite werden an Kamera weitergeleitet,
       Zugangsdaten im Query-String ignoriert (#1504)
-  10. API-Key aus der gespeicherten Seite wird an die Kamera-URL angehängt (#1504)
+  10. API-Key aus der gespeicherten Seite wird an die Kamera-URL angehängt (#1504);
+      ohne gespeicherten Parameternamen heißt er wie im Widget ``token``
   11. HEAD antwortet 405 (nicht unterstützt) → Proxy fährt trotzdem fort
 
 SSRF-Schutz:
@@ -54,7 +55,7 @@ def bypass_ssrf():
 def _stored_camera(**config):
     """Ersetzt den Seiten-Scope durch ein gespeichertes Kamera-Widget mit *config*."""
 
-    async def _scope(db, page_id, url, user, session_token=""):
+    async def _scope(db, page_id, url, user, session_token="", widget_path=()):
         return {"url": url, **config}
 
     return unittest.mock.patch.object(_camera_module, "_ensure_camera_page_scope", new=_scope)
@@ -250,6 +251,94 @@ async def test_proxy_apikey_appended_to_url(client, auth_headers, bypass_ssrf):
         assert params.get("token") == ["secret123"]
     finally:
         cam.shutdown()
+
+
+# 10b. Gespeicherte Seite ohne ``apiKeyParam``: wie das Widget ``token`` (#1504, Review)
+async def test_proxy_apikey_defaults_to_token_parameter_for_a_saved_page(client, auth_headers, bypass_ssrf):
+    cam = _MockCameraServer()
+    created = await client.post("/api/v1/visu/nodes", json={"name": "Kamera-Key-Default", "type": "PAGE"}, headers=auth_headers)
+    assert created.status_code == 201, created.text
+    page_id = created.json()["id"]
+    try:
+        url = f"{cam.base_url}/image"
+        page = {
+            "grid_cols": 12,
+            "grid_row_height": 80,
+            "grid_cell_width": 80,
+            "background": None,
+            "widgets": [
+                {
+                    "id": "cam-key",
+                    "name": "Kamera",
+                    "type": "Kamera",
+                    "x": 0,
+                    "y": 0,
+                    "w": 4,
+                    "h": 3,
+                    "config": {"url": url, "streamType": "snapshot", "authType": "apikey", "apiKeyValue": "test-key", "useProxy": False},
+                }
+            ],
+        }
+        saved = await client.put(f"/api/v1/visu/pages/{page_id}", json=page, headers=auth_headers)
+        assert saved.status_code == 204, saved.text
+
+        resp = await client.get("/api/v1/camera/proxy", params={"url": url, "page_id": page_id})
+        assert resp.status_code == 200, resp.text
+        assert parse_qs(urlparse(cam.last_path).query).get("token") == ["test-key"], cam.last_path
+    finally:
+        cam.shutdown()
+        await client.delete(f"/api/v1/visu/nodes/{page_id}", headers=auth_headers)
+
+
+# 10c. Gleiche URL, verschiedene Zugangsdaten: der Proxy nimmt das anfragende Widget (#1504, Review)
+async def test_proxy_uses_the_requesting_widgets_configuration(client, auth_headers, bypass_ssrf):
+    cam = _MockCameraServer()
+    created = await client.post("/api/v1/visu/nodes", json={"name": "Kamera-Auswahl", "type": "PAGE"}, headers=auth_headers)
+    assert created.status_code == 201, created.text
+    page_id = created.json()["id"]
+    try:
+        url = f"{cam.base_url}/snapshot"
+
+        def camera(widget_id: str, key: str) -> dict:
+            config = {"url": url, "streamType": "snapshot", "authType": "apikey", "apiKeyParam": "token", "apiKeyValue": key, "useProxy": True}
+            return {"id": widget_id, "type": "Kamera", "config": config}
+
+        page = {
+            "widgets": [
+                {**camera("camera-a", "key-a"), "name": "A", "x": 0, "y": 0, "w": 4, "h": 3},
+                {**camera("camera-b", "key-b"), "name": "B", "x": 4, "y": 0, "w": 4, "h": 3},
+                {
+                    "id": "plan",
+                    "name": "Grundriss",
+                    "type": "Grundriss",
+                    "x": 0,
+                    "y": 3,
+                    "w": 8,
+                    "h": 6,
+                    "config": {"miniWidgets": [{**camera("mini", "key-mini"), "widgetType": "Kamera"}]},
+                },
+            ],
+        }
+        saved = await client.put(f"/api/v1/visu/pages/{page_id}", json=page, headers=auth_headers)
+        assert saved.status_code == 204, saved.text
+
+        async def token_for(*widget_path: str) -> str:
+            params = [("url", url), ("page_id", page_id), *(("widget_id", widget_id) for widget_id in widget_path)]
+            resp = await client.get("/api/v1/camera/proxy", params=params)
+            assert resp.status_code == 200, resp.text
+            return parse_qs(urlparse(cam.last_path).query)["token"][0]
+
+        assert await token_for("camera-a") == "key-a"
+        assert await token_for("camera-b") == "key-b"
+        assert await token_for("plan", "mini") == "key-mini"
+        # Ältere Clients ohne Widget-ID bekommen weiterhin das erste Widget mit dieser URL.
+        assert await token_for() == "key-a"
+
+        unknown = await client.get("/api/v1/camera/proxy", params={"url": url, "page_id": page_id, "widget_id": "mini"})
+        assert unknown.status_code == 404, unknown.text
+    finally:
+        cam.shutdown()
+        await client.delete(f"/api/v1/visu/nodes/{page_id}", headers=auth_headers)
 
 
 # 11. HEAD antwortet 405 (nicht unterstützt) → Proxy fährt fort

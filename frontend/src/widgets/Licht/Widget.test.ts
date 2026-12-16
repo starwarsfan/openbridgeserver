@@ -2,11 +2,12 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick } from 'vue'
 import { datapoints } from '@/api/client'
 import { useDatapointsStore } from '@/stores/datapoints'
 import type { DataPointValue } from '@/types'
 import LichtWidget from './Widget.vue'
+import { useChannelSet, type ChannelSet } from './channelSet'
 
 vi.mock('@/api/client', () => ({
   datapoints: {
@@ -34,6 +35,18 @@ function mountWidget(config: Record<string, unknown>, extra: Record<string, unkn
     props: { config, datapointId: null, value: null, statusValue: null, editorMode: false, ...extra },
   })
   return wrapper
+}
+
+/** Joins the shared state of a channel set, like another widget on the same channels. */
+function probeChannelSet(key: string, size = 3) {
+  let state!: () => ChannelSet
+  const probe = mount(defineComponent({
+    setup() {
+      state = useChannelSet(() => key, () => size)
+      return () => h('div')
+    },
+  }))
+  return { probe, state: () => state() }
 }
 
 function toggle(w: VueWrapper) {
@@ -686,6 +699,123 @@ describe('Licht widget — channel switching sequences (#1373 review)', () => {
     expect(w.text()).toContain('widgets.licht.stateOff')
   })
 
+  it('keeps the confirmed colour when the widget switches off before all feedback', async () => {
+    setValue('r', 100)
+    setValue('g', 40)
+    setValue('b', 20)
+    const w = mountWidget({ mode: 'rgb', color_switch_mode: 'channels', ...RGB })
+
+    const wheel = w.find('canvas')
+    await wheel.trigger('pointerdown', { clientX: 120, clientY: 60, pointerId: 1 })
+    await wheel.trigger('pointerup', { clientX: 120, clientY: 60, pointerId: 1 })
+    await flushPromises()
+    expect(JSON.parse(localStorage.getItem(KEY_RGB) ?? 'null')).toEqual([255, 0, 0])
+
+    setValue('r', 255)
+    await nextTick()
+    expect(JSON.parse(localStorage.getItem(KEY_RGB) ?? 'null')).toEqual([255, 0, 0])
+
+    writeMock.mockClear()
+    await toggle(w).trigger('click')
+    await flushPromises()
+    expect(writes()).toEqual([['r', 0], ['g', 0], ['b', 0]])
+
+    for (const channel of ['r', 'g', 'b']) {
+      setValue(channel, 0)
+      await nextTick()
+    }
+
+    writeMock.mockClear()
+    await toggle(w).trigger('click')
+    await flushPromises()
+    expect(writes()).toEqual([['r', 255], ['g', 0], ['b', 0]])
+  })
+
+  it('keeps the latest colour when another widget finishes an older pick late', async () => {
+    const config = { mode: 'rgb', color_switch_mode: 'channels', ...RGB }
+    setValue('r', 90)
+    setValue('g', 40)
+    setValue('b', 20)
+    const older = mountWidget(config)
+    const newer = mountWidget(config)
+
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    let delayFirstBlueWrite = true
+    writeMock.mockImplementation(async (id, value) => {
+      if (id === 'b' && value === 0 && delayFirstBlueWrite) {
+        delayFirstBlueWrite = false
+        await pending
+      }
+    })
+
+    try {
+      const red = { clientX: 120, clientY: 60, pointerId: 1 }
+      await older.get('canvas').trigger('pointerdown', red)
+      await older.get('canvas').trigger('pointerup', red)
+      await flushPromises()
+      expect(writes()).toEqual([['r', 255], ['g', 0], ['b', 0]])
+
+      writeMock.mockClear()
+      const green = { clientX: 30, clientY: 112, pointerId: 1 }
+      await newer.get('canvas').trigger('pointerdown', green)
+      await newer.get('canvas').trigger('pointerup', green)
+      await flushPromises()
+      expect(writes()).toEqual([['r', 0], ['g', 255], ['b', 0]])
+      setValue('r', 0)
+      setValue('g', 255)
+      setValue('b', 0)
+      await nextTick()
+
+      release()
+      await flushPromises()
+
+      setValue('g', 0) // Wall switch
+      await nextTick()
+      writeMock.mockClear()
+      await toggle(newer).trigger('click')
+      await flushPromises()
+      expect(writes()).toEqual([['r', 0], ['g', 255], ['b', 0]])
+    } finally {
+      release()
+      await flushPromises()
+      older.unmount()
+      writeMock.mockResolvedValue(undefined)
+    }
+  })
+
+  it('restores the selected colour from another widget after staggered feedback', async () => {
+    const config = { mode: 'rgb', color_switch_mode: 'channels', ...RGB }
+    setValue('r', 100)
+    setValue('g', 40)
+    setValue('b', 20)
+    const picker = mountWidget(config)
+    const observer = mountWidget(config)
+    try {
+      const wheel = picker.find('canvas')
+      await wheel.trigger('pointerdown', { clientX: 120, clientY: 60, pointerId: 1 })
+      await wheel.trigger('pointerup', { clientX: 120, clientY: 60, pointerId: 1 })
+      await flushPromises()
+      expect(writes()).toEqual([['r', 255], ['g', 0], ['b', 0]])
+
+      for (const [id, value] of [['r', 255], ['g', 0], ['b', 0]] as const) {
+        setValue(id, value)
+        await nextTick()
+      }
+
+      // The wall switch turns the lamp off after the selected colour was reached.
+      setValue('r', 0)
+      await nextTick()
+
+      writeMock.mockClear()
+      await toggle(observer).trigger('click')
+      await flushPromises()
+      expect(writes()).toEqual([['r', 255], ['g', 0], ['b', 0]])
+    } finally {
+      picker.unmount()
+    }
+  })
+
   it('keeps a confirmed colour when feedback reports channels separately', async () => {
     setValue('r', 100)
     setValue('g', 40)
@@ -747,5 +877,93 @@ describe('Licht widget — channel switching sequences (#1373 review)', () => {
     setValue('g', 70)
     await nextTick()
     expect(JSON.parse(localStorage.getItem(KEY_RGB) ?? 'null')).toEqual([100, 70, 20])
+  })
+
+  it('clears its pending switch-on colour for every widget when a channel write is rejected', async () => {
+    localStorage.setItem(KEY_RGB, JSON.stringify([255, 0, 0]))
+    setValue('r', 0)
+    setValue('g', 0)
+    setValue('b', 0)
+    const w = mountWidget({ mode: 'rgb', color_switch_mode: 'channels', ...RGB })
+    const { probe, state } = probeChannelSet(KEY_RGB)
+    try {
+      writeMock.mockRejectedValueOnce(new Error('rejected'))
+      await toggle(w).trigger('click')
+      await flushPromises()
+      expect(writes()).toEqual([['r', 255], ['g', 0], ['b', 0]])
+      expect(state().pendingTarget).toBeNull()
+    } finally {
+      probe.unmount()
+    }
+  })
+
+  it('leaves the pending colour of another widget alone when its own pick is rejected', async () => {
+    setValue('r', 90)
+    setValue('g', 40)
+    setValue('b', 20)
+    const w = mountWidget({ mode: 'rgb', color_switch_mode: 'channels', ...RGB })
+    const { probe, state } = probeChannelSet(KEY_RGB)
+    try {
+      // While this pick writes, another widget on the same channels starts its own colour.
+      writeMock.mockImplementationOnce(async () => {
+        state().pendingTarget = [0, 0, 255]
+        throw new Error('rejected')
+      })
+      const wheel = w.find('canvas')
+      await wheel.trigger('pointerdown', { clientX: 120, clientY: 60, pointerId: 1 })
+      await wheel.trigger('pointerup', { clientX: 120, clientY: 60, pointerId: 1 })
+      await flushPromises()
+      expect(state().pendingTarget).toEqual([0, 0, 255])
+      expect(localStorage.getItem(KEY_RGB)).toBeNull()
+    } finally {
+      probe.unmount()
+    }
+  })
+
+  it('clears the old widget’s Off intent when a second widget keeps the light on', async () => {
+    const config = { mode: 'rgb', color_switch_mode: 'channels', ...RGB }
+    setValue('r', 90)
+    setValue('g', 40)
+    setValue('b', 20)
+    const older = mountWidget(config)
+    const newer = mountWidget(config)
+
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    writeMock.mockImplementationOnce(async () => { await pending })
+
+    try {
+      await toggle(older).trigger('click')
+      await flushPromises()
+      expect(writes()).toEqual([['r', 0]])
+
+      // Acknowledge the first Off write. Green and blue are still lit.
+      setValue('r', 0)
+      await nextTick()
+
+      const green = { clientX: 30, clientY: 112, pointerId: 1 }
+      await newer.get('canvas').trigger('pointerdown', green)
+      await newer.get('canvas').trigger('pointerup', green)
+      await flushPromises()
+      expect(writes().slice(1)).toEqual([['r', 0], ['g', 255], ['b', 0]])
+      setValue('g', 255)
+      setValue('b', 0)
+      await nextTick()
+
+      release()
+      await flushPromises()
+      expect(newer.text()).toContain('widgets.licht.stateOn')
+      expect(older.text()).toContain('widgets.licht.stateOn')
+
+      writeMock.mockClear()
+      await toggle(older).trigger('click')
+      await flushPromises()
+      expect(writes()).toEqual([['r', 0], ['g', 0], ['b', 0]])
+    } finally {
+      release()
+      await flushPromises()
+      older.unmount()
+      newer.unmount()
+    }
   })
 })

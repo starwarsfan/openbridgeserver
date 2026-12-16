@@ -6,6 +6,7 @@ import KameraWidget from './Widget.vue'
 import { AUTH_TOKEN_REFRESHED_EVENT, notifyAuthTokenRefreshed } from '@/utils/authEvents'
 
 const router = vi.hoisted(() => ({ push: vi.fn(), back: vi.fn() }))
+const storeState = vi.hoisted(() => ({ isAdmin: false }))
 const route = reactive({ params: { id: 'overview' }, fullPath: '/overview' })
 
 vi.mock('vue-router', () => ({
@@ -18,6 +19,7 @@ vi.mock('@/stores/visu', () => ({
     getChildren: () => [],
     hasSessionToken: () => false,
     isLoggedIn: false,
+    get isAdmin() { return storeState.isAdmin },
   }),
 }))
 
@@ -29,6 +31,7 @@ function mountWidget(
   editorMode = false,
   pageId?: string | null,
   sessionToken?: string | null,
+  widgetPath?: string[],
 ) {
   return mount(KameraWidget, {
     props: {
@@ -39,6 +42,7 @@ function mountWidget(
       editorMode,
       pageId,
       sessionToken,
+      widgetPath,
     },
     global: {
       mocks: { $t: (key: string) => key },
@@ -51,6 +55,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  storeState.isAdmin = false
   localStorage.clear()
   window.history.replaceState(null, '')
   router.push.mockReset()
@@ -141,6 +146,7 @@ describe('Kamera Widget.vue', () => {
   })
 
   it('sends draft basic credentials only from the admin editor preview', () => {
+    storeState.isAdmin = true
     const wrapper = mountWidget({
       url: 'http://camera.local/stream.mjpeg',
       authType: 'basic',
@@ -155,6 +161,7 @@ describe('Kamera Widget.vue', () => {
   })
 
   it('sends a draft API key only from the admin editor preview', () => {
+    storeState.isAdmin = true
     const wrapper = mountWidget({
       url: 'http://camera.local/stream.mjpeg',
       authType: 'apikey',
@@ -169,10 +176,40 @@ describe('Kamera Widget.vue', () => {
   })
 
   it('sends no credentials from the editor preview when none are set', () => {
+    storeState.isAdmin = true
     const wrapper = mountWidget({ url: 'http://camera.local/stream.mjpeg', authType: 'none', useProxy: true }, true)
 
     const params = proxyParams(wrapper)
     for (const name of CREDENTIAL_PARAMS) expect(params.has(name)).toBe(false)
+  })
+
+  // Delegierte Seiten-Bearbeiter sind keine Admins: die Entwurfs-Route gibt ihnen 403,
+  // also lädt ihr Editor die gespeicherte Kamera über die Seite (#1504, Review).
+  it('does not require admin draft mode for a stored redacted camera in the editor', () => {
+    const widget = mountWidget({
+      url: 'http://camera.local/snapshot.jpg',
+      streamType: 'snapshot',
+      useProxy: false,
+      authType: 'apikey',
+      apiKeyParam: 'token',
+      apiKeyValue: '[redacted]',
+    }, true, 'page-1')
+    try {
+      const params = proxyParams(widget)
+      expect(params.has('editor_preview')).toBe(false)
+      expect(params.get('page_id')).toBe('page-1')
+      for (const name of CREDENTIAL_PARAMS) expect(params.has(name)).toBe(false)
+    } finally {
+      widget.unmount()
+    }
+  })
+
+  it('loads a proxied camera without credentials through the page in a delegated editor', () => {
+    const wrapper = mountWidget(undefined, true, 'page-1')
+
+    const params = proxyParams(wrapper)
+    expect(params.has('editor_preview')).toBe(false)
+    expect(params.get('page_id')).toBe('page-1')
   })
 
   it.each([
@@ -211,6 +248,14 @@ describe('Kamera Widget.vue', () => {
     expect(params.get('page_id')).toBe('page-1')
   })
 
+  it('names the requesting widget so the proxy picks its own configuration', () => {
+    const wrapper = mountWidget(undefined, false, 'page-1', null, ['plan', 'mini-1'])
+
+    const src = wrapper.get('img').attributes('src') ?? ''
+    const params = new URLSearchParams(src.split('?')[1])
+    expect(params.getAll('widget_id')).toEqual(['plan', 'mini-1'])
+  })
+
   it('adds the protected page session token to proxied camera URLs', () => {
     const wrapper = mountWidget(undefined, false, 'page-1', 'session-1')
 
@@ -223,6 +268,7 @@ describe('Kamera Widget.vue', () => {
   })
 
   it('marks proxied editor previews so draft camera URLs are not page-config scoped', () => {
+    storeState.isAdmin = true
     const wrapper = mountWidget(undefined, true, 'page-1', 'session-1')
 
     const src = wrapper.get('img').attributes('src')

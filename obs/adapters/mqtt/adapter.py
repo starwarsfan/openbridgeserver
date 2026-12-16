@@ -71,6 +71,7 @@ from obs.adapters.base import AdapterBase, AdapterDelegationCapability
 from obs.adapters.registry import register
 from obs.core.event_bus import DataValueEvent
 from obs.core.json import json_dumps, jsonable
+from obs.core.mqtt_client import is_system_broker
 from obs.core.transformation import SourceExtractionError, apply_source_type, apply_value_map
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,23 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Config schemas
 # ---------------------------------------------------------------------------
+
+
+def _reads_own_alias(binding: Any, topic: str) -> bool:
+    """Whether *topic* is the MQTT alias of the binding's own DataPoint (#1556).
+
+    OBS publishes every value change there as an OBS payload; read back, it
+    would come in as a new value and go out again, nested deeper, without end.
+    Only meaningful for an adapter on the broker OBS publishes to (see
+    ``_on_message``): another broker never receives those publications.
+    """
+    from obs.core.registry import get_registry
+
+    try:
+        datapoint = get_registry().get(binding.datapoint_id)
+    except RuntimeError:  # no registry (adapter used on its own)
+        return False
+    return datapoint is not None and getattr(datapoint, "mqtt_alias", None) == topic
 
 
 class MqttAdapterConfig(BaseModel):
@@ -349,7 +367,7 @@ class MqttAdapter(AdapterBase):
                 continue
             # only a completed publish is dropped; a connection failure is retried after reconnect
             self._pending_publish = None
-            logger.info("MQTT adapter → %s retain=%s", topic, retain)
+            logger.debug("MQTT adapter → %s retain=%s", topic, retain)
 
     async def _resubscribe_worker(self, client: Any) -> None:
         # Subscribes the topics of a new session, then applies every binding change
@@ -391,7 +409,18 @@ class MqttAdapter(AdapterBase):
         except json.JSONDecodeError:
             auto_value = raw
 
+        # A topic of the same name on an independent broker is not the alias (#1556).
+        alias_loop_possible = self._cfg is not None and is_system_broker(self._cfg.host, self._cfg.port) is True
         for binding in entries:
+            if alias_loop_possible and _reads_own_alias(binding, topic):
+                logger.warning(
+                    "MQTT: skipping message on topic=%s for binding %s: it is the MQTT alias of its own DataPoint %s, "
+                    "which OBS publishes to — remove the alias or read another topic",
+                    topic,
+                    binding.id,
+                    binding.datapoint_id,
+                )
+                continue
             pub_value = auto_value
             try:
                 bc = MqttBindingConfig(**binding.config)
@@ -425,7 +454,7 @@ class MqttAdapter(AdapterBase):
                 continue
             except Exception:
                 logger.exception("MQTT: error processing binding %s", binding.id)
-            logger.info(
+            logger.debug(
                 "MQTT adapter received: topic=%s → dp=%s value=%r",
                 topic,
                 binding.datapoint_id,
@@ -469,7 +498,7 @@ class MqttAdapter(AdapterBase):
                     payload = json_dumps(raw_value)
 
             await self._publish_queue.put((topic, payload, bc.retain))
-            logger.info(
+            logger.debug(
                 "MQTT adapter write queued: topic=%s value=%r retain=%s",
                 topic,
                 value,

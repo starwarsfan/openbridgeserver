@@ -1152,7 +1152,7 @@ async def export_node(
         if row["type"] == "PAGE":
             config = PageConfig.model_validate(page_config or {})
             await _check_page_read_access(db, nid, principal, config)
-            visible = _page_config_for(principal, await _without_inactive_weather_urls(db, principal, nid, config))
+            visible = await _without_inactive_weather_urls(db, principal, nid, _page_config_for(principal, config))
             if visible is not config:
                 page_config = visible.model_dump(mode="json")
         policy = await db.fetchone("SELECT access_mode FROM authz_visu_page_policies WHERE node_id = ?", (nid,))
@@ -1283,7 +1283,7 @@ async def get_page(
         config,
         session_token=request.headers.get("X-Session-Token"),
     )
-    return _page_config_for(principal, await _without_inactive_weather_urls(db, principal, node_id, config))
+    return await _without_inactive_weather_urls(db, principal, node_id, _page_config_for(principal, config))
 
 
 @router.get("/widget-ref/{page_id}", response_model=list[WidgetRefInstance])
@@ -1324,8 +1324,9 @@ async def get_widget_ref(
     pc = node.page_config or PageConfig()
     if access == "user":
         await _check_page_datapoint_policy(db, principal, _collect_page_datapoint_ids(pc), AuthzAction.READ)
+    pc = _page_config_for(principal, pc)
     # Eingebettete Widgets dienen nur der Anzeige (#982).
-    pc = _page_config_for(principal, strip_inactive_weather_urls(pc))
+    pc = strip_inactive_weather_urls(pc)
     return [
         WidgetRefInstance.model_validate(
             {
@@ -1350,10 +1351,10 @@ async def save_page(
     node = await _require_discoverable_node(db, node_id, principal)
     if node.type != "PAGE":
         raise HTTPException(status_code=400, detail="Knoten ist keine Seite")
-    # Fehlt die gemerkte OpenWeatherMap-URL, bleibt die gespeicherte erhalten (#982).
-    config = restore_inactive_weather_urls(config, node.page_config)
     # Geschwärzte Kamera-Zugangsdaten durch die gespeicherten ersetzen (#1504).
     config = restore_camera_secrets(config, node.page_config)
+    # Fehlt die gemerkte OpenWeatherMap-URL, bleibt die gespeicherte erhalten (#982).
+    config = restore_inactive_weather_urls(config, node.page_config)
 
     used_capability = False
     try:

@@ -3,6 +3,7 @@ import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { getJwt } from '@/api/client'
 import { AUTH_TOKEN_REFRESHED_EVENT } from '@/utils/authEvents'
 import { usePageNavigation } from '@/composables/usePageNavigation'
+import { useVisuStore } from '@/stores/visu'
 import type { DataPointValue } from '@/types'
 import type { PlayerMode } from './go2rtcPlayer'
 import { resolveTarget, snapshotUrl as buildStreamSnapshotUrl } from './streamSource'
@@ -17,6 +18,8 @@ const props = defineProps<{
   editorMode: boolean
   pageId?: string | null
   sessionToken?: string | null
+  /** Widget-ID auf der Seite, bei einem Mini-Widget zuerst die des Grundrisses. */
+  widgetPath?: string[]
 }>()
 
 type AuthType = 'none' | 'basic' | 'apikey'
@@ -85,6 +88,8 @@ onUnmounted(() => {
   window.removeEventListener('visu:unauthorized', syncJwt)
 })
 
+const visuStore = useVisuStore()
+
 /** Baut die finale Stream-URL — direkt oder über den Backend-Proxy */
 const streamUrl = computed(() => {
   if (!url.value) return ''
@@ -95,10 +100,15 @@ const streamUrl = computed(() => {
     const p = new URLSearchParams({ url: base })
     if (jwt.value) p.set('_token', jwt.value)
     if (props.pageId) p.set('page_id', props.pageId)
+    // Mehrere Widgets können dieselbe URL mit verschiedenen Zugangsdaten nutzen;
+    // der Proxy wählt die Konfiguration deshalb über die Widget-ID (#1504).
+    for (const id of props.widgetPath ?? []) p.append('widget_id', id)
     if (props.sessionToken) p.set('session_token', props.sessionToken)
-    // Nur die Editor-Vorschau (Admin) schickt Zugangsdaten mit: sie sind dort
-    // womöglich noch nicht gespeichert. Im Viewer liest der Proxy sie selbst.
-    if (props.editorMode) {
+    // Nur die Editor-Vorschau eines Admins schickt Zugangsdaten mit: sie sind dort
+    // womöglich noch nicht gespeichert. Im Viewer und im Editor eines delegierten
+    // Seiten-Bearbeiters liest der Proxy sie selbst aus der gespeicherten Seite;
+    // die Entwurfs-Route ist Admins vorbehalten (#1504).
+    if (props.editorMode && visuStore.isAdmin) {
       p.set('editor_preview', '1')
       if (authType.value === 'basic' && username.value) {
         p.set('username', username.value)
