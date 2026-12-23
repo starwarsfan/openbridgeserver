@@ -34,7 +34,8 @@
     "password": "Passwort",
     "submit": "Anmelden",
     "submitting": "Anmelden …",
-    "logoAlt": "open bridge server"
+    "logoAlt": "open bridge server",
+    "celebrate": "Konfetti zum Geburtstag von open bridge server"
   },
   "setup": {
     "title": "Ersteinrichtung",

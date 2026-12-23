@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import OccasionGreeting from '@/components/ui/OccasionGreeting.vue'
-import { HOLIDAYS, OBS_BIRTHDAY_URL } from '@/utils/occasions'
+import { HOLIDAYS, OBS_BIRTHDAY_URL, wikipediaUrl } from '@/utils/occasions'
 import de from '@/locales/de.json'
 import en from '@/locales/en.json'
 
@@ -47,11 +47,44 @@ describe('OccasionGreeting', () => {
   })
 })
 
+describe('a holiday link that is no Wikipedia article', () => {
+  afterEach(() => {
+    vi.doUnmock('@/utils/occasions')
+    vi.resetModules()
+  })
+
+  it('shows the greeting as plain text', async () => {
+    vi.resetModules()
+    vi.doMock('@/utils/occasions', async (importOriginal) => ({
+      ...(await importOriginal()),
+      currentOccasions: () => [
+        { id: 'christmas', symbol: '🎄', key: 'occasions.christmas', linkKey: 'occasionLinks.unknown' },
+      ],
+    }))
+    const { default: Greeting } = await import('@/components/ui/OccasionGreeting.vue')
+    const item = mount(Greeting).find('[data-occasion="christmas"]')
+    expect(item.element.tagName).toBe('SPAN')
+    expect(item.attributes('href')).toBeUndefined()
+    expect(item.attributes('target')).toBeUndefined()
+    expect(item.text()).toBe('🎄 Frohe Weihnachten!')
+  })
+})
+
+const catalogues = import.meta.glob('@/locales/*.json', { eager: true, import: 'default' })
+
 describe('occasion links', () => {
   it.each([['de', de], ['en', en]])('has a Wikipedia link for every holiday in %s', (lang, messages) => {
     expect(Object.keys(messages.occasionLinks)).toEqual(HOLIDAYS.map((h) => h.id))
     for (const url of Object.values(messages.occasionLinks)) {
-      expect(url).toMatch(new RegExp(`^https://${lang}\\.wikipedia\\.org/wiki/[^\\s]+$`))
+      expect(url).toMatch(new RegExp(`^https://${lang}\\.wikipedia\\.org/wiki/`))
+    }
+  })
+
+  it.each(Object.entries(catalogues))('links only holidays to Wikipedia articles in %s', (_, messages) => {
+    const ids = HOLIDAYS.map((h) => h.id)
+    for (const [id, url] of Object.entries(messages.occasionLinks ?? {})) {
+      expect(ids).toContain(id)
+      expect(wikipediaUrl(url)).toBe(url)
     }
   })
 })

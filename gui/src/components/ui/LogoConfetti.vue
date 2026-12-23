@@ -10,7 +10,7 @@
 
 <script setup>
 import { ref, onBeforeUnmount } from 'vue'
-import { createParticles, drawParticle, stepParticles } from '@/utils/confetti'
+import { createParticles, drawParticle, prefersReducedMotion, stepParticles } from '@/utils/confetti'
 
 const PARTICLE_COUNT = 140
 const FRAME_MS = 1000 / 60
@@ -21,10 +21,6 @@ const running = ref(false)
 let particles = []
 let frameId = null
 let lastTime = null
-
-function prefersReducedMotion() {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
-}
 
 function stop() {
   if (frameId !== null) cancelAnimationFrame(frameId)

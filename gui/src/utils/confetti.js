@@ -78,3 +78,8 @@ export function drawParticle(ctx, p) {
   }
   ctx.restore()
 }
+
+// Whether the user asked the system for less motion; confetti then stays off.
+export function prefersReducedMotion() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+}

@@ -2,15 +2,23 @@
   <div class="w-full max-w-sm">
     <!-- Logo + heading -->
     <div class="text-center mb-8">
-      <div ref="logoRef" :class="{ 'cursor-pointer': birthday }" data-testid="login-logo" @click="celebrate">
+      <!-- On the birthday the logo is a button, so the confetti can be replayed by keyboard too. -->
+      <component
+        :is="playful ? 'button' : 'div'"
+        ref="logoRef"
+        v-bind="playful ? { type: 'button', 'aria-label': $t('login.celebrate') } : {}"
+        :class="playful ? 'mx-auto block cursor-pointer rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500' : null"
+        data-testid="login-logo"
+        @click="celebrate"
+      >
         <img src="/obs_logo_light.svg" :alt="$t('login.logoAlt')"
              class="mx-auto block dark:hidden rounded-lg" style="width:280px;height:auto" />
         <img src="/obs_logo_dark.svg" :alt="$t('login.logoAlt')"
              class="mx-auto hidden dark:block rounded-lg" style="width:280px;height:auto" />
-      </div>
+      </component>
       <OccasionGreeting class="mt-4 text-sm text-slate-500 dark:text-slate-400" />
     </div>
-    <LogoConfetti v-if="birthday" ref="confettiRef" />
+    <LogoConfetti v-if="playful" ref="confettiRef" />
 
     <!-- Card -->
     <div class="card shadow-2xl">
@@ -52,6 +60,7 @@ import { useWebSocketStore } from '@/stores/websocket'
 import Spinner from '@/components/ui/Spinner.vue'
 import LogoConfetti from '@/components/ui/LogoConfetti.vue'
 import OccasionGreeting from '@/components/ui/OccasionGreeting.vue'
+import { prefersReducedMotion } from '@/utils/confetti'
 import { obsAge } from '@/utils/occasions'
 
 const appVersion = __APP_VERSION__
@@ -63,13 +72,14 @@ const router = useRouter()
 
 const form = reactive({ username: '', password: '' })
 
-// On the project's birthday the logo bursts into confetti, on load and on click.
-const birthday = obsAge() !== null
+// On the project's birthday the logo bursts into confetti, on load and on click,
+// unless the user prefers reduced motion: then it stays a plain, still logo.
+const playful = obsAge() !== null && !prefersReducedMotion()
 const logoRef = ref(null)
 const confettiRef = ref(null)
 
 function celebrate() {
-  if (birthday) confettiRef.value?.burst(logoRef.value)
+  if (playful) confettiRef.value?.burst(logoRef.value)
 }
 
 onMounted(celebrate)

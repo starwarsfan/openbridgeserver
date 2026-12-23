@@ -9,6 +9,7 @@ import {
   currentOccasions,
   easterSunday,
   obsAge,
+  wikipediaUrl,
 } from '@/utils/occasions'
 
 // Local noon, so the tests do not depend on the runner's timezone.
@@ -161,5 +162,29 @@ describe('obsAge', () => {
     expect(currentOccasions(day('2027-03-26'))).toEqual([
       { id: 'birthday', symbol: '🎂', key: 'occasions.birthday', count: 1, href: OBS_BIRTHDAY_URL },
     ])
+  })
+})
+
+describe('wikipediaUrl', () => {
+  it.each([
+    'https://de.wikipedia.org/wiki/Weihnachten',
+    'https://en.wikipedia.org/wiki/New_Year%27s_Day',
+    'https://zh-yue.wikipedia.org/wiki/%E8%81%96%E8%AA%95',
+  ])('accepts the Wikipedia article %s', (url) => {
+    expect(wikipediaUrl(url)).toBe(url)
+  })
+
+  it.each([
+    ['plain HTTP', 'http://de.wikipedia.org/wiki/Weihnachten'],
+    ['another host', 'https://evil.example/wiki/Weihnachten'],
+    ['a look-alike host', 'https://de.wikipedia.org.evil.example/wiki/Weihnachten'],
+    ['a deeper subdomain', 'https://evil.de.wikipedia.org/wiki/Weihnachten'],
+    ['a non-default port', 'https://de.wikipedia.org:8443/wiki/Weihnachten'],
+    ['a javascript URL', 'javascript:alert(1)'],
+    ['a path outside /wiki/', 'https://de.wikipedia.org/w/index.php?title=Weihnachten'],
+    ['an empty article', 'https://de.wikipedia.org/wiki/'],
+    ['a missing translation key', 'occasionLinks.christmas'],
+  ])('rejects %s', (_, url) => {
+    expect(wikipediaUrl(url)).toBeNull()
   })
 })

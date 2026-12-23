@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
-import { CONFETTI_COLORS, createParticles, drawParticle, stepParticles } from '@/utils/confetti'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { CONFETTI_COLORS, createParticles, drawParticle, prefersReducedMotion, stepParticles } from '@/utils/confetti'
 
 const fixedRandom = (...values) => {
   let i = 0
@@ -82,5 +82,23 @@ describe('drawParticle', () => {
     expect(ctx.fillRect).toHaveBeenCalledOnce()
     expect(ctx.stroke).not.toHaveBeenCalled()
     expect(ctx.globalAlpha).toBeCloseTo(0.5)
+  })
+})
+
+describe('prefersReducedMotion', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('follows the reduced-motion media query', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    expect(prefersReducedMotion()).toBe(true)
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    expect(prefersReducedMotion()).toBe(false)
+  })
+
+  it('assumes motion is fine when the browser has no matchMedia', () => {
+    vi.stubGlobal('matchMedia', undefined)
+    expect(prefersReducedMotion()).toBe(false)
   })
 })

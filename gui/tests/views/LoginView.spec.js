@@ -132,6 +132,7 @@ describe('LoginView on the project birthday', () => {
   afterEach(() => {
     vi.doUnmock('@/components/ui/LogoConfetti.vue')
     vi.useRealTimers()
+    vi.unstubAllGlobals()
   })
 
   function today(year, month, day) {
@@ -151,6 +152,27 @@ describe('LoginView on the project birthday', () => {
     expect(burst).toHaveBeenCalledTimes(2)
   })
 
+  it('makes the logo a named button, so the keyboard can replay the confetti', async () => {
+    today(2027, 3, 26)
+    const { wrapper } = await mountLogin()
+    const logo = wrapper.find('[data-testid="login-logo"]')
+    expect(logo.element.tagName).toBe('BUTTON')
+    expect(logo.attributes('type')).toBe('button')
+    expect(logo.attributes('aria-label')).toBe('Konfetti zum Geburtstag von open bridge server')
+  })
+
+  it('keeps the logo a still image on the birthday when motion is reduced', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    today(2027, 3, 26)
+    const { wrapper } = await mountLogin()
+    const logo = wrapper.find('[data-testid="login-logo"]')
+    await logo.trigger('click')
+    expect(burst).not.toHaveBeenCalled()
+    expect(logo.element.tagName).toBe('DIV')
+    expect(logo.attributes('aria-label')).toBeUndefined()
+    expect(wrapper.find('[data-occasion="birthday"]').exists()).toBe(true)
+  })
+
   it('keeps the logo still on other days', async () => {
     today(2027, 3, 27)
     const { wrapper } = await mountLogin()
@@ -158,5 +180,7 @@ describe('LoginView on the project birthday', () => {
     await logo.trigger('click')
     expect(burst).not.toHaveBeenCalled()
     expect(logo.classes()).not.toContain('cursor-pointer')
+    expect(logo.element.tagName).toBe('DIV')
+    expect(logo.attributes('aria-label')).toBeUndefined()
   })
 })

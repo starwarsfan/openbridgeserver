@@ -116,6 +116,21 @@ export function obsAge(now = new Date()) {
   return isBirthday && now.getFullYear() > year ? now.getFullYear() - year : null
 }
 
+// The link URLs come from the translation catalogues, which translators edit, so a
+// holiday may link only to a Wikipedia article over HTTPS. Returns the URL when it
+// is one, otherwise null (the greeting is then shown without a link).
+const WIKIPEDIA_ORIGIN = /^https:\/\/[a-z][a-z-]*\.wikipedia\.org$/
+
+export function wikipediaUrl(value) {
+  let url
+  try {
+    url = new URL(value)
+  } catch {
+    return null
+  }
+  return WIKIPEDIA_ORIGIN.test(url.origin) && /^\/wiki\/./.test(url.pathname) ? url.href : null
+}
+
 // The occasions to greet on the given day, each as { id, symbol, key, count? }
 // plus either href (a fixed link) or linkKey (the translation key of a link
 // that differs per language, such as a Wikipedia article).
